@@ -1,5 +1,6 @@
 // Package providers is joka's boundary against the outside world: the vendor
-// services it can fetch a secret from and tunnel a connection through.
+// services it can fetch a secret from, tunnel a connection through, keep state
+// in, and ask which account a session is signed in to.
 //
 // Every provider implements the same two interfaces and registers itself under
 // a name, so adding one is adding a directory rather than editing a switch in
@@ -104,11 +105,23 @@ type Tunnel interface {
 	Open(ctx context.Context, spec TunnelSpec) (*Session, error)
 }
 
+// Identity reports which account a session is signed in to.
+//
+// `joka env` asks it before running any task, so a session signed in to the
+// wrong account is refused before anything is planned against it. The account
+// is the vendor's own identifier for it: an AWS account id, a GCP project, an
+// Azure subscription. What selects the session (a profile, a region) travels
+// in params, as in SecretRef.
+type Identity interface {
+	Account(ctx context.Context, params map[string]string) (string, error)
+}
+
 var (
-	mu      sync.RWMutex
-	secrets = map[string]Secrets{}
-	tunnels = map[string]Tunnel{}
-	states  = map[string]StateStore{}
+	mu         sync.RWMutex
+	secrets    = map[string]Secrets{}
+	tunnels    = map[string]Tunnel{}
+	states     = map[string]StateStore{}
+	identities = map[string]Identity{}
 )
 
 // RegisterSecrets makes a secrets provider available under a name. Called from
@@ -132,6 +145,31 @@ func RegisterState(name string, s StateStore) {
 	mu.Lock()
 	defer mu.Unlock()
 	states[name] = s
+}
+
+// RegisterIdentity makes an identity provider available under a name.
+func RegisterIdentity(name string, i Identity) {
+	mu.Lock()
+	defer mu.Unlock()
+	identities[name] = i
+}
+
+// LookupIdentity returns the named identity provider.
+func LookupIdentity(name string) (Identity, error) {
+	mu.RLock()
+	defer mu.RUnlock()
+
+	i, ok := identities[name]
+	if !ok {
+		have := make([]string, 0, len(identities))
+		for k := range identities {
+			have = append(have, k)
+		}
+		sort.Strings(have)
+		return nil, unknown("identity", name, have)
+	}
+
+	return i, nil
 }
 
 // LookupState returns the state store registered under a backend name.

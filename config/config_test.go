@@ -246,3 +246,28 @@ profiles:
 		t.Errorf("profile state = %+v, want the profile's block to replace the base's", prod.State)
 	}
 }
+
+func TestLoadFrom(t *testing.T) {
+	t.Run("it should read the .jokarc.yaml in the named directory, not the working one", func(t *testing.T) {
+		dir := t.TempDir()
+		os.WriteFile(dir+"/.jokarc.yaml", []byte("root: onc-test\n"), 0644)
+
+		cfg, err := LoadFrom(dir, "")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if cfg.Root != "onc-test" {
+			t.Errorf("expected root 'onc-test', got %q", cfg.Root)
+		}
+	})
+
+	t.Run("it should return a zero-value config when the directory has no .jokarc.yaml", func(t *testing.T) {
+		cfg, err := LoadFrom(t.TempDir(), "")
+		if err != nil {
+			t.Fatalf("expected no error for a missing file, got: %v", err)
+		}
+		if cfg.Root != "" {
+			t.Errorf("expected zero-value config, got %+v", cfg)
+		}
+	})
+}
