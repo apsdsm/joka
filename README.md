@@ -654,6 +654,51 @@ active has to verify the account before it does anything; naming the profile mea
 the wrong one in the first place. `root:` catches the remaining case — right account, wrong
 database.
 
+## Every task an environment needs: `joka env`
+
+`joka env` plans and applies a list of tasks per environment from a project file, `joka.yaml`, at
+the repository root. joka finds it by walking up from the working directory.
+
+```yaml
+environments:
+  test: { aws_profile: MY_TEST, account: "111111111111", region: ap-northeast-1 }
+  prod: { aws_profile: MY_PROD, account: "222222222222", region: ap-northeast-1 }
+
+before_deploy:
+  - name: Main database
+    db.root:
+      dir: devops/joka/{env}
+    tags: [db]
+
+  - name: Reporting database
+    db.root: { dir: "reporting/joka/{env}" }   # quoted: {env} inside { } needs it
+    when: { env: prod }
+
+after_deploy: []
+```
+
+```bash
+joka env plan test                       # one row per task; exits 2 when any has work
+joka env plan test -o json
+joka env apply test                      # plan, ask once, apply the tasks with work
+joka env apply test --phase before_deploy --auto
+```
+
+Before planning, joka checks that every profile the run uses is signed in to the account the file
+names, and refuses otherwise.
+
+A task has a `name` (unique in the file), exactly one provider key, and optionally `tags`, `when`
+(`{ env: name }` or `{ env: [names] }`) and `session` (another environment whose profile the task
+uses). `{env}` in a provider's arguments is replaced by the environment's name.
+
+| Provider | Arguments | Plan | Apply |
+|---|---|---|---|
+| `db.root` | `dir`: a joka root, with its own `.jokarc.yaml` | `joka apply --dry-run` in that directory | `joka apply --auto` in that directory |
+
+`terraform.root`, `asm.secrets` and `shell` are part of the file's grammar and are refused as not in
+this version. A root whose `.jokarc.yaml` names an AWS profile other than its environment's is
+refused before joka runs it.
+
 ## Exit codes
 
 | | |

@@ -1,6 +1,7 @@
 # Proposal: environment tasks — secrets, Terraform and hooks beside migrations and seeds
 
-Status: **open**, written 2026-12-04 from a design discussion during onc_main's release 12.
+Status: **open**, written 2026-12-04 from a design discussion during onc_main's release 12. Step 1
+of the build order is built in joka 0.18.0 (2026-12-10).
 
 **Version:** joka 0.17.0 (`544a17c`) · **First user:** onc_main
 
@@ -70,11 +71,11 @@ before_deploy:
     asm.secrets: { file: infra/secrets.yaml }
 
   - name: OnlineCREW database
-    db.root: { dir: products/onc/devops/joka/{env} }
+    db.root: { dir: "products/onc/devops/joka/{env}" }
     tags: [db]
 
   - name: nyusha database
-    db.root: { dir: products/nyusha/devops/joka/{env} }
+    db.root: { dir: "products/nyusha/devops/joka/{env}" }
     tags: [db]
 
   - name: Copy CREW ID's identity data into OnlineCREW
@@ -89,17 +90,20 @@ before_deploy:
     tags: [terraform]
 
   - name: Test scaffold
-    terraform.root: { dir: infra/techcrew/{env}/scaffold }
+    terraform.root: { dir: "infra/techcrew/{env}/scaffold" }
     tags: [terraform]
 
   - name: OnlineCREW product
-    terraform.root: { dir: infra/techcrew/{env}/products/onlinecrew }
+    terraform.root: { dir: "infra/techcrew/{env}/products/onlinecrew" }
     tags: [terraform]
 
 after_deploy:
   - name: Every approver group has a member with a seat
     shell: scripts/checks/approver-seats.sh {env}   # illustrative: release 12 ran this check by hand
 ```
+
+A value holding `{env}` inside a flow mapping `{ ... }` is quoted: unquoted, its `}` closes the
+mapping and the file does not parse (found while building step 1, 2026-12-10).
 
 ### Task fields
 
