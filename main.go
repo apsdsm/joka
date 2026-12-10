@@ -10,6 +10,7 @@ import (
 	"github.com/apsdsm/joka/cmd/apply"
 	"github.com/apsdsm/joka/cmd/dbtools"
 	"github.com/apsdsm/joka/cmd/entity"
+	envcmd "github.com/apsdsm/joka/cmd/env"
 	"github.com/apsdsm/joka/cmd/lock"
 	"github.com/apsdsm/joka/cmd/migration"
 	"github.com/apsdsm/joka/cmd/shared"
@@ -20,9 +21,14 @@ import (
 	entityapp "github.com/apsdsm/joka/internal/domains/entity/app"
 	"github.com/apsdsm/joka/internal/domains/entity/domain"
 	entityinfra "github.com/apsdsm/joka/internal/domains/entity/infra"
+	envtaskapp "github.com/apsdsm/joka/internal/domains/envtask/app"
+	envtaskdomain "github.com/apsdsm/joka/internal/domains/envtask/domain"
+	envtaskinfra "github.com/apsdsm/joka/internal/domains/envtask/infra"
 	"github.com/apsdsm/joka/internal/meta"
-	// Registers the AWS secrets and tunnel providers. joka names a vendor in
-	// exactly one place, and this is it.
+	// Registers the AWS secrets, tunnel, state and identity providers.
+	// Configuration names a provider; this import is what makes the name
+	// resolve. The one other place that names AWS is envtask/infra, because the
+	// project file's environments are AWS profiles and accounts.
 	_ "github.com/apsdsm/joka/internal/providers/aws"
 	"github.com/apsdsm/joka/internal/secrets"
 	"github.com/apsdsm/joka/internal/upgrade"
@@ -47,6 +53,12 @@ const annotationWipes = "joka:wipes"
 // "migrations", "entities", or both. The root checks they are there before it
 // opens a connection — see shared.RequireDir for why that ordering matters.
 const annotationNeeds = "joka:needs"
+
+// annotationProject marks a `joka env` command. It runs from anywhere in a
+// repository against the project file, not against one database root, so the
+// root command neither loads .jokarc.yaml nor opens a connection for it. The
+// roots it runs are each run by a joka of their own, which does both.
+const annotationProject = "joka:project"
 
 // mutates is the annotation map for a command that writes.
 var mutates = map[string]string{annotationMutates: "true"}
@@ -95,6 +107,10 @@ func main() {
 		PersistentPreRunE: func(c *cobra.Command, args []string) error {
 			if err := shared.ValidateOutputFlag(outputFormat); err != nil {
 				return err
+			}
+
+			if c.Annotations[annotationProject] == "true" {
+				return nil
 			}
 
 			var err error
@@ -450,6 +466,86 @@ because the plan names every row it would delete, first.`,
 	applyCmd.Flags().String("on-conflict", "fail",
 		"What to do when the database changed since joka last wrote: fail, file, db or ask")
 
+	envCmd := &cobra.Command{
+		Use:   "env",
+		Short: "Plan and apply every task an environment needs, from the project file",
+		Long: `Plan and apply every task an environment needs, in the order the project file
+lists them.
+
+The project file is joka.yaml at the repository root; joka finds it by walking
+up from the working directory. It names each environment's AWS profile, account
+and region, and two task lists, before_deploy and after_deploy. joka checks
+that every profile a run uses is signed in to the account the file names before
+it plans anything.
+
+  joka env plan test                  what every task would change; exits 2
+                                      when there is work, 1 when a task could
+                                      not be planned
+  joka env apply test                 plan, ask once, apply the tasks with work
+  joka env plan test --phase after_deploy
+
+This version runs db.root tasks: a joka root, planned with joka apply --dry-run
+and applied with joka apply --auto in its directory.`,
+	}
+
+	// envTarget reads what both env commands share from the command line.
+	envTarget := func(c *cobra.Command, args []string) (envcmd.Target, error) {
+		phaseFlag, _ := c.Flags().GetString("phase")
+		phase, err := envtaskdomain.ParsePhase(phaseFlag)
+		if err != nil {
+			return envcmd.Target{}, err
+		}
+
+		self, err := os.Executable()
+		if err != nil {
+			return envcmd.Target{}, fmt.Errorf("finding the joka binary to run database roots with: %w", err)
+		}
+
+		return envcmd.Target{
+			Environment:  args[0],
+			Phase:        phase,
+			Start:        ".",
+			OutputFormat: outputFormat,
+			Providers: map[string]envtaskapp.TaskProvider{
+				envtaskdomain.KindDBRoot: envtaskinfra.DBRoot{Joka: self},
+			},
+			Accounts: envtaskinfra.AWSAccounts{},
+		}, nil
+	}
+
+	envPlanCmd := &cobra.Command{
+		Use:         "plan <environment>",
+		Short:       "Print what every task of an environment would change",
+		Args:        cobra.ExactArgs(1),
+		Annotations: map[string]string{annotationProject: "true"},
+		RunE: func(c *cobra.Command, args []string) error {
+			target, err := envTarget(c, args)
+			if err != nil {
+				return err
+			}
+			return envcmd.RunPlanCommand{Target: target}.Execute(c.Context())
+		},
+	}
+
+	envApplyCmd := &cobra.Command{
+		Use:         "apply <environment>",
+		Short:       "Plan, ask once, and apply the tasks of an environment that have work",
+		Args:        cobra.ExactArgs(1),
+		Annotations: map[string]string{annotationProject: "true"},
+		RunE: func(c *cobra.Command, args []string) error {
+			target, err := envTarget(c, args)
+			if err != nil {
+				return err
+			}
+			return envcmd.RunApplyCommand{Target: target, AutoConfirm: autoConfirm}.Execute(c.Context())
+		},
+	}
+
+	for _, c := range []*cobra.Command{envPlanCmd, envApplyCmd} {
+		c.Flags().String("phase", "", "Run one task list only: before_deploy or after_deploy (default: both, in that order)")
+	}
+	envCmd.AddCommand(envPlanCmd, envApplyCmd)
+
 	entitySyncCmd := &cobra.Command{
 		Use:   "sync",
 		Short: "Sync entity YAML files to the database",
@@ -587,7 +683,7 @@ Use --dry-run to print the plan without applying anything.`,
 		},
 	}
 
-	root.AddCommand(applyCmd, initCmd, statusCmd, migrateCmd, entityCmd, dropCmd, resetCmd, unlockCmd, versionCmd)
+	root.AddCommand(applyCmd, envCmd, initCmd, statusCmd, migrateCmd, entityCmd, dropCmd, resetCmd, unlockCmd, versionCmd)
 
 	err := root.Execute()
 
