@@ -1,7 +1,8 @@
 // Package aws implements joka's providers against AWS: Secrets Manager for
-// secrets, and Session Manager port forwarding for tunnels.
+// secrets, Session Manager port forwarding for tunnels, S3 for the state
+// document, and STS for the account a session is signed in to.
 //
-// Importing this package registers both. Nothing else in joka names AWS.
+// Importing this package registers all four. Nothing else in joka names AWS.
 package aws
 
 import (

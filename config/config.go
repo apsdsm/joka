@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"gopkg.in/yaml.v3"
 )
@@ -135,7 +136,14 @@ type Config struct {
 // requested. When profile is non-empty, the named profile from the `profiles:`
 // map is overlaid on the base config; an unknown profile is an error.
 func Load(profile string) (*Config, error) {
-	data, err := os.ReadFile(".jokarc.yaml")
+	return LoadFrom(".", profile)
+}
+
+// LoadFrom is Load for the .jokarc.yaml in dir. `joka env` reads a database
+// root's configuration this way, from the repository root, before it runs joka
+// in that root's directory.
+func LoadFrom(dir, profile string) (*Config, error) {
+	data, err := os.ReadFile(filepath.Join(dir, ".jokarc.yaml"))
 	if err != nil {
 		if os.IsNotExist(err) {
 			if profile != "" {

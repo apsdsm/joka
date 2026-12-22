@@ -44,6 +44,15 @@ func TestAlreadyReported(t *testing.T) {
 		}
 	})
 
+	t.Run("it should treat failures a command reported in its own report as said", func(t *testing.T) {
+		if !AlreadyReported(ErrFailureReported) {
+			t.Error("expected ErrFailureReported to be already reported")
+		}
+		if ExitCodeFor(ErrFailureReported) != ExitError {
+			t.Error("expected ErrFailureReported to exit 1")
+		}
+	})
+
 	t.Run("pending work with a message of its own is not", func(t *testing.T) {
 		// migrate verify's drift names the migration it drifted from, and that
 		// sentence is worth printing.

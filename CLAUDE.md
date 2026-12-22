@@ -67,6 +67,8 @@ one is the **Entities**, **Entity state**, **Convergence** and **Identity matchi
   resolution. The largest domain by a wide margin.
 - **`dbtools/`** — `drop` and `reset`: operations on the database as a whole rather than on one kind
   of content.
+- **`envtask/`** — `joka env`: the project file, its environments, and the tasks it plans and
+  applies per environment. See **`joka env` (environment tasks)**.
 
 ### Layer pattern (within each domain)
 
@@ -784,6 +786,63 @@ design; this is the answer. Resolve conflicts with `entity sync --on-conflict=as
 
 Still not done from the design: a `joka.yaml` distinct from `.jokarc.yaml` (question 3), and root
 discovery by searching upward (question 2). Neither blocks the command.
+
+## `joka env` (environment tasks)
+
+Added in 0.18.0. `joka env plan <environment>` and `joka env apply <environment>` run every task an
+environment needs, in the order a project file lists them. The design, its decisions and the build
+order are in `proposal_environment_tasks_20261204.md`; this chapter describes what is built.
+
+**The project file is `joka.yaml`**, found by walking up from the working directory
+(`envtask/infra.FindProjectFile`). It is a different file from `.jokarc.yaml`, which configures one
+database root. Its top-level keys are `environments`, `before_deploy` and `after_deploy`, and
+nothing else: `LoadProject` refuses an unknown key with its line rather than ignoring it, because a
+misspelt key in a file that drives deploys would drop a task or a condition without a word. Keys from
+later build steps (`state`, `check`, `once`) are refused as "not in this version".
+
+**`{env}` inside a flow mapping breaks the YAML.** `db.root: { dir: a/{env} }` closes the mapping at
+the first `}`. The value must be quoted (`{ dir: "a/{env}" }`) or written in block style. The loader
+adds that hint to YAML's own message, which does not point at it.
+
+**Commands run without `.jokarc.yaml` or a connection.** They carry the `joka:project` annotation,
+and `PersistentPreRunE` returns before loading configuration for it. `--env` (the dotenv path) does
+not apply to them, and the environment is an argument, not a flag, because `--env` was taken.
+
+**The account check comes before any plan.** `PlanAction` collects every environment the selected
+tasks use (the one being run, plus any named by `session:`), asks the `Identity` provider which
+account each profile is signed in to (`providers/aws.STSIdentity`, `sts get-caller-identity`), and
+refuses a mismatch or an unreachable session before it plans anything.
+
+**`db.root` runs joka as a child process** in the root's directory (`envtask/infra.DBRoot`), with
+`AWS_PROFILE`, `AWS_REGION` and `AWS_DEFAULT_REGION` replaced by the session's. Plan is
+`joka apply --dry-run -o json`; the exit status says whether there is work (0 or 2), and the JSON
+counts it. Any conflict makes the root `conflict` rather than `changes`, whatever else is pending:
+`joka apply --auto` commits the migrations before the seed sync refuses the conflict, which would
+leave the root half applied. Apply is `joka apply --auto` with its output streamed, and without `--allow-delete`: the
+environment's plan counted changes and did not name rows, so nobody approved a deletion.
+
+Before running, `DBRoot` reads the root's `.jokarc.yaml` (`config.LoadFrom`) and refuses it when any
+profile it names (connection secret, tunnel, state, a secrets source) differs from the session's. A
+root names its own profile, and that profile is the one the child uses; without the check, a root
+pointing at prod's profile under a test task would be planned and applied against prod.
+
+`joka apply --dry-run` carries the mutating annotation, so planning a root can write to its
+bookkeeping in two cases: the root is behind this build's tracking version, which upgrades and
+stamps it, or nobody has claimed it yet, which claims it. A claimed root at the current tracking
+version is not written to. Plan a remote environment with a released build when the build adds a
+tracking upgrade.
+
+**Exit statuses** follow the per-root contract. `plan` exits 0 when nothing is to do, 2 when a task
+has work or a conflict, and 1 when a task could not be planned, which wins over 2 because the plan is incomplete.
+Under `-o json` a failure returns `shared.ErrFailureReported`, so main adds no second document.
+`apply` refuses `-o json`: each task's output streams through it. `apply` refuses to run at all when
+any task could not be planned (`app.ErrPlanHasFailures`) or is in conflict
+(`app.ErrPlanHasConflicts`), and stops at the first task that fails.
+
+**Providers are keyed by their provider key** in `envtask/app.PlanAction.Providers`. A task whose
+kind has no entry (`terraform.root`, `asm.secrets`, `shell` in 0.18.0) is refused with its line
+before anything is planned. Adding a kind is a new `TaskProvider` in `envtask/infra` and one map
+entry in `main.go`.
 
 ## The Go library (`github.com/apsdsm/joka/jokalib`)
 

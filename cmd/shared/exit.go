@@ -37,6 +37,11 @@ var ErrChangesPending = errors.New("changes pending")
 // object after a document that was not an error.
 var ErrPendingReported = fmt.Errorf("%w: reported above", ErrChangesPending)
 
+// ErrFailureReported is ExitError with nothing more to say: the command has
+// printed which parts failed and why, in its own report. Under --output json a
+// second error object after that report would make two documents of one run.
+var ErrFailureReported = errors.New("failed: reported above")
+
 // ExitCodeFor maps a command's error onto a process exit status.
 func ExitCodeFor(err error) int {
 	switch {
@@ -50,8 +55,9 @@ func ExitCodeFor(err error) int {
 }
 
 // AlreadyReported says whether the command printed everything it had to say,
-// so main adds nothing. Declining a prompt and reporting pending work are both
-// complete without a second line.
+// so main adds nothing. Declining a prompt, reporting pending work and
+// reporting failures in the command's own report are all complete without a
+// second line.
 func AlreadyReported(err error) bool {
-	return errors.Is(err, ErrCancelled) || errors.Is(err, ErrPendingReported)
+	return errors.Is(err, ErrCancelled) || errors.Is(err, ErrPendingReported) || errors.Is(err, ErrFailureReported)
 }
