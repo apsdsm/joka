@@ -239,6 +239,19 @@ func TestApplyAction(t *testing.T) {
 		}
 	})
 
+	t.Run("it should refuse a plan with a conflict before applying the tasks ahead of it", func(t *testing.T) {
+		p := &fakeProvider{}
+
+		_, err := ApplyAction{Providers: map[string]TaskProvider{domain.KindDBRoot: p}}.Execute(
+			context.Background(), plan(domain.StatusChanges, domain.StatusConflict), io.Discard)
+		if !errors.Is(err, ErrPlanHasConflicts) {
+			t.Fatalf("expected ErrPlanHasConflicts, got: %v", err)
+		}
+		if len(p.applied) != 0 {
+			t.Errorf("expected nothing applied, got %v", p.applied)
+		}
+	})
+
 	t.Run("it should refuse a plan with a task that could not be planned", func(t *testing.T) {
 		p := &fakeProvider{}
 

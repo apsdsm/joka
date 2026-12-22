@@ -479,8 +479,8 @@ that every profile a run uses is signed in to the account the file names before
 it plans anything.
 
   joka env plan test                  what every task would change; exits 2
-                                      when there is work, 1 when a task could
-                                      not be planned
+                                      when there is work or a conflict, 1 when
+                                      a task could not be planned
   joka env apply test                 plan, ask once, apply the tasks with work
   joka env plan test --phase after_deploy
 

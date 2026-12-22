@@ -20,7 +20,8 @@ type PlannedTask struct {
 	Err error
 }
 
-// HasWork says whether any task would change something.
+// HasWork says whether any task has changes that apply can make. A conflict is
+// not counted: see Conflicted.
 func (p EnvPlan) HasWork() bool {
 	for _, row := range p.Rows {
 		if row.Outcome.Status == domain.StatusChanges {
@@ -33,9 +34,19 @@ func (p EnvPlan) HasWork() bool {
 
 // Failed returns the rows whose plan could not tell.
 func (p EnvPlan) Failed() []PlannedTask {
+	return p.withStatus(domain.StatusError)
+}
+
+// Conflicted returns the rows a person has to decide something about before
+// they can be applied.
+func (p EnvPlan) Conflicted() []PlannedTask {
+	return p.withStatus(domain.StatusConflict)
+}
+
+func (p EnvPlan) withStatus(status domain.Status) []PlannedTask {
 	var out []PlannedTask
 	for _, row := range p.Rows {
-		if row.Outcome.Status == domain.StatusError {
+		if row.Outcome.Status == status {
 			out = append(out, row)
 		}
 	}

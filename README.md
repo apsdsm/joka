@@ -695,6 +695,10 @@ uses). `{env}` in a provider's arguments is replaced by the environment's name.
 |---|---|---|---|
 | `db.root` | `dir`: a joka root, with its own `.jokarc.yaml` | `joka apply --dry-run` in that directory | `joka apply --auto` in that directory |
 
+A root with a row that changed in the database since joka last wrote it is reported as `conflict`.
+`joka env plan` exits 2 for it, and `joka env apply` refuses to run any task until it is resolved in
+that root.
+
 `terraform.root`, `asm.secrets` and `shell` are part of the file's grammar and are refused as not in
 this version. A root whose `.jokarc.yaml` names an AWS profile other than its environment's is
 refused before joka runs it.

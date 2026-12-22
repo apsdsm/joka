@@ -17,8 +17,8 @@ type RunPlanCommand struct {
 
 // Execute prints what every task would change. The exit status is the same
 // three-valued contract as the per-root commands: 0 nothing to do, 2 work to
-// do, 1 a task that could not be planned (which beats work to do, since the
-// plan is incomplete).
+// do or a conflict to resolve, 1 a task that could not be planned. The last
+// beats the others, since the plan is incomplete.
 func (r RunPlanCommand) Execute(ctx context.Context) error {
 	project, plan, err := r.plan(ctx)
 	if err != nil {
@@ -33,7 +33,7 @@ func (r RunPlanCommand) Execute(ctx context.Context) error {
 		switch {
 		case failed > 0:
 			return shared.ErrFailureReported
-		case plan.HasWork():
+		case plan.HasWork() || len(plan.Conflicted()) > 0:
 			return shared.ErrPendingReported
 		}
 		return nil
@@ -45,6 +45,9 @@ func (r RunPlanCommand) Execute(ctx context.Context) error {
 	switch {
 	case failed > 0:
 		return fmt.Errorf("%d of the tasks could not be planned", failed)
+	case len(plan.Conflicted()) > 0:
+		color.Red("Conflicts to resolve in %s. joka env apply %s refuses to run until they are.", plan.Environment.Name, plan.Environment.Name)
+		return shared.ErrPendingReported
 	case plan.HasWork():
 		color.Yellow("Work to do in %s. joka env apply %s runs it.", plan.Environment.Name, plan.Environment.Name)
 		return shared.ErrPendingReported

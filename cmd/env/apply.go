@@ -41,6 +41,9 @@ func (r RunApplyCommand) Execute(ctx context.Context) error {
 	if failed := len(plan.Failed()); failed > 0 {
 		return fmt.Errorf("%d of the tasks could not be planned; nothing was applied", failed)
 	}
+	if conflicted := len(plan.Conflicted()); conflicted > 0 {
+		return fmt.Errorf("%d of the tasks are in conflict; nothing was applied", conflicted)
+	}
 	if !plan.HasWork() {
 		color.Green("Nothing to do in %s.", plan.Environment.Name)
 		return nil

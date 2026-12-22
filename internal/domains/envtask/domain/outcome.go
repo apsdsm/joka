@@ -8,6 +8,9 @@ const (
 	StatusClean Status = "clean"
 	// StatusChanges is work to do: apply would run the task.
 	StatusChanges Status = "changes"
+	// StatusConflict is work that apply would refuse until a person decides it,
+	// such as a seeded row somebody changed in the database.
+	StatusConflict Status = "conflict"
 	// StatusSkipped is a task whose `when` excludes the environment.
 	StatusSkipped Status = "skipped"
 	// StatusError is a task whose plan could not tell.

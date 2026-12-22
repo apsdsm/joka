@@ -815,8 +815,10 @@ refuses a mismatch or an unreachable session before it plans anything.
 
 **`db.root` runs joka as a child process** in the root's directory (`envtask/infra.DBRoot`), with
 `AWS_PROFILE`, `AWS_REGION` and `AWS_DEFAULT_REGION` replaced by the session's. Plan is
-`joka apply --dry-run -o json`; the exit status decides clean (0) or changes (2), and the JSON only
-counts them. Apply is `joka apply --auto` with its output streamed, and without `--allow-delete`: the
+`joka apply --dry-run -o json`; the exit status says whether there is work (0 or 2), and the JSON
+counts it. Any conflict makes the root `conflict` rather than `changes`, whatever else is pending:
+`joka apply --auto` commits the migrations before the seed sync refuses the conflict, which would
+leave the root half applied. Apply is `joka apply --auto` with its output streamed, and without `--allow-delete`: the
 environment's plan counted changes and did not name rows, so nobody approved a deletion.
 
 Before running, `DBRoot` reads the root's `.jokarc.yaml` (`config.LoadFrom`) and refuses it when any
@@ -824,15 +826,18 @@ profile it names (connection secret, tunnel, state, a secrets source) differs fr
 root names its own profile, and that profile is the one the child uses; without the check, a root
 pointing at prod's profile under a test task would be planned and applied against prod.
 
-Running a root in a child process stamps that child's version into the root's `joka_meta`, as any
-mutating command does: `joka apply --dry-run` is annotated as mutating. So `joka env` against a
-remote environment should be run with a released build.
+`joka apply --dry-run` carries the mutating annotation, so planning a root can write to its
+bookkeeping in two cases: the root is behind this build's tracking version, which upgrades and
+stamps it, or nobody has claimed it yet, which claims it. A claimed root at the current tracking
+version is not written to. Plan a remote environment with a released build when the build adds a
+tracking upgrade.
 
 **Exit statuses** follow the per-root contract. `plan` exits 0 when nothing is to do, 2 when a task
-has work, and 1 when a task could not be planned, which wins over 2 because the plan is incomplete.
+has work or a conflict, and 1 when a task could not be planned, which wins over 2 because the plan is incomplete.
 Under `-o json` a failure returns `shared.ErrFailureReported`, so main adds no second document.
 `apply` refuses `-o json`: each task's output streams through it. `apply` refuses to run at all when
-any task could not be planned (`app.ErrPlanHasFailures`), and stops at the first task that fails.
+any task could not be planned (`app.ErrPlanHasFailures`) or is in conflict
+(`app.ErrPlanHasConflicts`), and stops at the first task that fails.
 
 **Providers are keyed by their provider key** in `envtask/app.PlanAction.Providers`. A task whose
 kind has no entry (`terraform.root`, `asm.secrets`, `shell` in 0.18.0) is refused with its line

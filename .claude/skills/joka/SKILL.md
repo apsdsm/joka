@@ -71,8 +71,8 @@ reordered, or be renamed without losing its row.
 | `joka reset` | **Destructive.** drop → init → migrate up → entity sync. |
 | `joka drop` | **Destructive.** Drops every table including joka's own. |
 | `joka unlock` | Force-release a lock left by a crashed run. |
-| `joka env plan <environment>` | Every task in the project file `joka.yaml`, planned in order. Exits 2 when any has work. |
-| `joka env apply <environment>` | Plan, ask once, apply the tasks with work. Text only: refuses `--output json`. |
+| `joka env plan <environment>` | Every task in the project file `joka.yaml`, planned in order. Exits 2 when any has work or a conflict. |
+| `joka env apply <environment>` | Plan, ask once, apply the tasks with work. Refuses while any task is in conflict. Text only: refuses `--output json`. |
 
 `--output json` works on all of them but `joka env apply`. `-e <file>` picks the dotenv,
 `--profile`/`-p` the config profile.

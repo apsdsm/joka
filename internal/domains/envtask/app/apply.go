@@ -14,6 +14,11 @@ import (
 // it, and the order of the list is the point of it.
 var ErrPlanHasFailures = errors.New("a task could not be planned; nothing was applied")
 
+// ErrPlanHasConflicts is returned by ApplyAction for a plan with a task in
+// conflict. The run would stop at that task with the ones before it applied,
+// so it is refused while nothing has changed.
+var ErrPlanHasConflicts = errors.New("a task is in conflict; nothing was applied")
+
 // ApplyAction applies the tasks of a plan that have work, in order.
 type ApplyAction struct {
 	Providers map[string]TaskProvider
@@ -25,6 +30,9 @@ type ApplyAction struct {
 func (a ApplyAction) Execute(ctx context.Context, plan EnvPlan, out io.Writer) ([]string, error) {
 	if len(plan.Failed()) > 0 {
 		return nil, ErrPlanHasFailures
+	}
+	if len(plan.Conflicted()) > 0 {
+		return nil, ErrPlanHasConflicts
 	}
 
 	var applied []string

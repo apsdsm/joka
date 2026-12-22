@@ -43,7 +43,7 @@ func (r report) style(s domain.Status) *color.Color {
 	switch s {
 	case domain.StatusChanges:
 		return color.New(color.FgYellow)
-	case domain.StatusError:
+	case domain.StatusConflict, domain.StatusError:
 		return color.New(color.FgRed)
 	case domain.StatusSkipped:
 		return color.New(color.Faint)

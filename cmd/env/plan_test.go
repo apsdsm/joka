@@ -68,6 +68,13 @@ func TestRunPlanCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("it should exit 2 when a task is in conflict", func(t *testing.T) {
+		err := RunPlanCommand{Target: target(t, stubProvider{outcome: domain.Outcome{Status: domain.StatusConflict}})}.Execute(context.Background())
+		if shared.ExitCodeFor(err) != shared.ExitPending {
+			t.Errorf("expected exit 2, got %v", err)
+		}
+	})
+
 	t.Run("it should exit 1 when a task could not be planned", func(t *testing.T) {
 		err := RunPlanCommand{Target: target(t, stubProvider{err: errors.New("tunnel refused")})}.Execute(context.Background())
 		if shared.ExitCodeFor(err) != shared.ExitError {

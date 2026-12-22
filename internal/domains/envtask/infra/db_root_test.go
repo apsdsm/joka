@@ -102,6 +102,19 @@ func TestDBRootPlan(t *testing.T) {
 		}
 	})
 
+	t.Run("it should report a conflict even when the root has other work", func(t *testing.T) {
+		project := jokaRoot(t, "devops/joka/test", "root: onc-test\n")
+		binary, _ := stubJoka(t, `{"status":"ok","migrations_pending":["1"],"plan":{"inserts":[],"updates":[],"conflicts":[{"file":"a"},{"file":"b"}]}}`, 2)
+
+		outcome, err := DBRoot{Joka: binary}.Plan(context.Background(), testRun(project))
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if outcome.Status != domain.StatusConflict || !strings.HasPrefix(outcome.Summary, "1 migration, 2 conflicts; see joka apply --dry-run in ") {
+			t.Errorf("unexpected outcome: %+v", outcome)
+		}
+	})
+
 	t.Run("it should say where to look when exit status 2 comes with no counts", func(t *testing.T) {
 		project := jokaRoot(t, "devops/joka/test", "root: onc-test\n")
 		binary, _ := stubJoka(t, `{"status":"ok","migrations_pending":[],"plan":{"inserts":[],"updates":[],"conflicts":[]}}`, 2)

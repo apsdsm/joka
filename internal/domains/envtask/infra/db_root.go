@@ -38,7 +38,11 @@ const (
 )
 
 // Plan runs `joka apply --dry-run -o json` in the root and reads what it would
-// apply. The exit status decides clean or changes; the JSON only counts them.
+// apply. The exit status says whether there is work, and the JSON counts it.
+//
+// Any conflict makes the whole root a conflict, whatever else is pending:
+// `joka apply --auto` commits the migrations before the seed sync refuses the
+// conflict, which would leave the root half applied.
 func (d DBRoot) Plan(ctx context.Context, run app.TaskRun) (domain.Outcome, error) {
 	dir, err := d.root(run)
 	if err != nil {
@@ -64,6 +68,12 @@ func (d DBRoot) Plan(ctx context.Context, run app.TaskRun) (domain.Outcome, erro
 	case exitPending:
 		if jsonErr != nil {
 			return domain.Outcome{}, fmt.Errorf("joka in %s reported work but its plan could not be read: %w", dir, jsonErr)
+		}
+		if len(report.Plan.Conflicts) > 0 {
+			return domain.Outcome{
+				Status:  domain.StatusConflict,
+				Summary: report.summary(dir) + "; see joka apply --dry-run in " + dir,
+			}, nil
 		}
 		return domain.Outcome{Status: domain.StatusChanges, Summary: report.summary(dir)}, nil
 	}
